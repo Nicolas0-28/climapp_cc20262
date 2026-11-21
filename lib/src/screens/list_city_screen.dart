@@ -13,11 +13,11 @@ class ListCityScreen extends StatefulWidget {
 }
 
 class _ListCityScreenState extends State<ListCityScreen> {
-  final TextEditingController textController = TextEditingController();
+  final TextController = TextEditingController();
 
   @override
   void dispose() {
-    textController.dispose();
+    TextController.dispose();
     super.dispose();
   }
 
@@ -40,7 +40,7 @@ class _ListCityScreenState extends State<ListCityScreen> {
               const SizedBox(height: 25),
               TextField(
                 style: const TextStyle(color: Colors.white),
-                controller: textController,
+                controller: TextController,
                 onChanged: (query) {
                   context.read<ListCityController>().filterCities(query);
                 },
@@ -56,7 +56,71 @@ class _ListCityScreenState extends State<ListCityScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 15),
+              const SizedBox(height: 12),
+
+              // 👇 BOTÃO DE GPS INTEGRADO AO VISUAL DO APP
+              Consumer<ListCityController>(
+                builder: (context, controller, child) {
+                  return SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0x25FFFFFF),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                      ),
+                      onPressed: controller.isGpsLoading
+                          ? null
+                          : () async {
+                              await controller.loadWeatherByGps();
+
+                              if (!context.mounted) return;
+
+                              if (controller.hasError) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(controller.errorMessage),
+                                    backgroundColor: Colors.redAccent,
+                                  ),
+                                );
+                              } else if (controller.gpsCityWeather != null) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => WeatherCityScreen(
+                                      weatherForecastModel:
+                                          controller.gpsCityWeather!,
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                      icon: controller.isGpsLoading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Icon(Icons.my_location, size: 20),
+                      label: Text(
+                        controller.isGpsLoading
+                            ? 'Buscando sua localização...'
+                            : 'Usar minha localização atual',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 10),
               Expanded(
                 child: Consumer<ListCityController>(
                   builder: (context, controller, child) {
@@ -64,7 +128,7 @@ class _ListCityScreenState extends State<ListCityScreen> {
                       return const Center(child: CircularProgressIndicator());
                     }
 
-                    if (controller.hasError) {
+                    if (controller.hasError && controller.allCities.isEmpty) {
                       return ErrorView(
                         message: controller.errorMessage,
                         onRetry: () {

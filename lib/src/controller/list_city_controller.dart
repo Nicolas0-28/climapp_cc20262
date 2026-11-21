@@ -24,10 +24,14 @@ class ListCityController extends ChangeNotifier {
   String get deviceCountry => _deviceCountry;
   List<WeatherForecastModel> allCities = [];
   List<WeatherForecastModel> filteredCities = [];
+
   bool isLoading = true;
   String errorMessage = '';
-
   bool get hasError => errorMessage.isNotEmpty;
+
+  // NOVAS VARIÁVEIS PARA O GPS
+  WeatherForecastModel? gpsCityWeather;
+  bool isGpsLoading = false;
 
   final listCitySearch = [
     'Aracaju,SE',
@@ -72,6 +76,26 @@ class ListCityController extends ChangeNotifier {
       errorMessage = 'Sem conexão com a internet.';
     } finally {
       isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  //  NOVO MÉTODO PARA BUSCAR O CLIMA DA LOCALIZAÇÃO ATUAL VIA GPS
+  Future<void> loadWeatherByGps() async {
+    isGpsLoading = true;
+    errorMessage = '';
+    notifyListeners();
+
+    try {
+      gpsCityWeather = await weatherService.getWeatherByCurrentLocation();
+    } on TimeoutException catch (e) {
+      errorMessage = e.message ?? 'A conexão demorou muito para responder.';
+    } on HttpException catch (e) {
+      errorMessage = e.message;
+    } catch (e) {
+      errorMessage = e.toString();
+    } finally {
+      isGpsLoading = false;
       notifyListeners();
     }
   }
