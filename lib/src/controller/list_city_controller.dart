@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:climapp_cc20262/src/models/weather_forecast_model.dart';
+import 'package:climapp_cc20262/src/services/database_service.dart';
 import 'package:climapp_cc20262/src/services/device_info_service.dart';
 import 'package:climapp_cc20262/src/services/weather_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -11,17 +12,20 @@ class ListCityController extends ChangeNotifier {
   ListCityController({
     required this.deviceInfoService,
     required this.weatherService,
+    required this.databaseService,
   }) {
     _initConnectivityListener();
   }
 
   final WeatherService weatherService;
   final DeviceInfoService deviceInfoService;
+  final DatabaseService databaseService;
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   String _deviceCountry = '';
   String get deviceCountry => _deviceCountry;
+
   List<WeatherForecastModel> allCities = [];
   List<WeatherForecastModel> filteredCities = [];
 
@@ -29,7 +33,7 @@ class ListCityController extends ChangeNotifier {
   String errorMessage = '';
   bool get hasError => errorMessage.isNotEmpty;
 
-  // NOVAS VARIÁVEIS PARA O GPS
+  // Variáveis para o GPS.
   WeatherForecastModel? gpsCityWeather;
   bool isGpsLoading = false;
 
@@ -40,18 +44,19 @@ class ListCityController extends ChangeNotifier {
     'Curitiba,PR',
   ];
 
-  // Monitora a rede em tempo real
+  // Monitora a rede em tempo real.
   void _initConnectivityListener() {
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((
       List<ConnectivityResult> results,
     ) {
       if (results.contains(ConnectivityResult.none)) {
-        // Sem internet
-        errorMessage = 'Sua conexão com a internet caiu!';
-        isLoading = false;
-        notifyListeners();
+        // Sem internet: só mostra erro se não houver cidades carregadas.
+        if (allCities.isEmpty && !isLoading) {
+          errorMessage = 'Sua conexão com a internet caiu!';
+          notifyListeners();
+        }
       } else {
-        // Conexão reestabelecida
+        // Internet voltou: tenta atualizar os dados.
         if (hasError || allCities.isEmpty) {
           loadCities();
         }
@@ -66,21 +71,44 @@ class ListCityController extends ChangeNotifier {
 
     try {
       _deviceCountry = await deviceInfoService.getDeviceCountry();
+
+      // Busca os dados atualizados na API.
       allCities = await weatherService.getWeatherForecast(listCitySearch);
       filteredCities = List.from(allCities);
-    } on TimeoutException catch (e) {
-      errorMessage = e.message ?? 'A conexão demorou muito para responder.';
-    } on HttpException catch (e) {
-      errorMessage = e.message;
+
+      // Salva cada cidade e suas previsões no SQLite.
+      for (final city in allCities) {
+        final cityId = await databaseService.saveWeather(city);
+
+        await databaseService.saveForecasts(cityId, city.forecast);
+      }
     } catch (e) {
-      errorMessage = 'Sem conexão com a internet.';
+      debugPrint('Erro ao consultar a API ou salvar dados: $e');
+
+      try {
+        // Tenta recuperar as cidades salvas no SQLite.
+        final savedCities = await databaseService.getSavedCities();
+
+        if (savedCities.isNotEmpty) {
+          allCities = savedCities;
+          filteredCities = List.from(savedCities);
+          errorMessage = '';
+
+          debugPrint('Cidades recuperadas do banco SQLite.');
+        } else {
+          errorMessage = 'Sem conexão com a internet e sem dados salvos.';
+        }
+      } catch (databaseError) {
+        errorMessage = 'Não foi possível recuperar os dados salvos.';
+        debugPrint('Erro ao consultar SQLite: $databaseError');
+      }
     } finally {
       isLoading = false;
       notifyListeners();
     }
   }
 
-  //  NOVO MÉTODO PARA BUSCAR O CLIMA DA LOCALIZAÇÃO ATUAL VIA GPS
+  // Busca o clima da localização atual via GPS.
   Future<void> loadWeatherByGps() async {
     isGpsLoading = true;
     errorMessage = '';
@@ -110,6 +138,7 @@ class ListCityController extends ChangeNotifier {
           )
           .toList();
     }
+
     notifyListeners();
   }
 

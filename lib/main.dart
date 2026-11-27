@@ -1,5 +1,6 @@
 import 'package:climapp_cc20262/src/controller/list_city_controller.dart';
 import 'package:climapp_cc20262/src/screens/welcome_screen.dart';
+import 'package:climapp_cc20262/src/services/database_service.dart';
 import 'package:climapp_cc20262/src/services/device_info_service.dart';
 import 'package:climapp_cc20262/src/services/notification_service.dart';
 import 'package:climapp_cc20262/src/services/weather_service.dart';
@@ -34,10 +35,13 @@ class MyApp extends StatelessWidget {
       providers: [
         Provider<WeatherService>(create: (_) => WeatherService()),
         Provider<DeviceInfoService>(create: (_) => DeviceInfoService()),
+        Provider<DatabaseService>(create: (_) => DatabaseService()),
+
         ChangeNotifierProvider(
           create: (context) => ListCityController(
             weatherService: context.read<WeatherService>(),
             deviceInfoService: context.read<DeviceInfoService>(),
+            databaseService: context.read<DatabaseService>(),
           )..loadCities(),
         ),
       ],

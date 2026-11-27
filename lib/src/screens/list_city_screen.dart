@@ -1,4 +1,5 @@
 import 'package:climapp_cc20262/src/controller/list_city_controller.dart';
+import 'package:climapp_cc20262/src/screens/compass_map_screen.dart';
 import 'package:climapp_cc20262/src/screens/weather_city_screen.dart';
 import 'package:climapp_cc20262/src/widgets/city_tile_widget.dart';
 import 'package:climapp_cc20262/src/widgets/error_view.dart';
@@ -13,17 +14,32 @@ class ListCityScreen extends StatefulWidget {
 }
 
 class _ListCityScreenState extends State<ListCityScreen> {
-  final TextController = TextEditingController();
+  final textController = TextEditingController();
 
   @override
   void dispose() {
-    TextController.dispose();
+    textController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: const Color(0xFF4463D5),
+        foregroundColor: Colors.white,
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const CompassMapScreen()),
+          );
+        },
+        label: const Text(
+          'Ver mapa',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        icon: const Icon(Icons.explore),
+      ),
       body: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -40,7 +56,7 @@ class _ListCityScreenState extends State<ListCityScreen> {
               const SizedBox(height: 25),
               TextField(
                 style: const TextStyle(color: Colors.white),
-                controller: TextController,
+                controller: textController,
                 onChanged: (query) {
                   context.read<ListCityController>().filterCities(query);
                 },
@@ -58,7 +74,7 @@ class _ListCityScreenState extends State<ListCityScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 👇 BOTÃO DE GPS INTEGRADO AO VISUAL DO APP
+              // BOTÃO DE GPS INTEGRADO AO VISUAL DO APP
               Consumer<ListCityController>(
                 builder: (context, controller, child) {
                   return SizedBox(
