@@ -57,7 +57,7 @@ class ListCityController extends ChangeNotifier {
         }
       } else {
         // Internet voltou: tenta atualizar os dados.
-        if (hasError || allCities.isEmpty) {
+        if (!isLoading && (hasError || allCities.isEmpty)) {
           loadCities();
         }
       }

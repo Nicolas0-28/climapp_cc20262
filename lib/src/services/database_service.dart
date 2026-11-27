@@ -20,7 +20,7 @@ class DatabaseService {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -54,23 +54,71 @@ class DatabaseService {
               ON DELETE CASCADE
           )
         ''');
+
+        await db.execute('''
+          CREATE UNIQUE INDEX idx_cities_name_country
+          ON cities (city_name, country)
+        ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          // Transfere previsões das cidades duplicadas
+          // para o registro mais antigo de cada cidade.
+          await db.execute('''
+            INSERT INTO forecast (
+              city_id, date, weekday, min, max, moon_phase
+            )
+            SELECT
+              kept_city.id,
+              f.date,
+              f.weekday,
+              f.min,
+              f.max,
+              f.moon_phase
+            FROM forecast AS f
+            INNER JOIN cities AS duplicate_city
+              ON duplicate_city.id = f.city_id
+            INNER JOIN cities AS kept_city
+              ON kept_city.city_name = duplicate_city.city_name
+              AND kept_city.country = duplicate_city.country
+            WHERE duplicate_city.id <> kept_city.id
+              AND kept_city.id = (
+                SELECT MIN(id)
+                FROM cities
+                WHERE city_name = duplicate_city.city_name
+                  AND country = duplicate_city.country
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM forecast AS existing
+                WHERE existing.city_id = kept_city.id
+                  AND existing.date = f.date
+              )
+          ''');
+
+          // Remove as cidades duplicadas.
+          await db.execute('''
+            DELETE FROM cities
+            WHERE id NOT IN (
+              SELECT MIN(id)
+              FROM cities
+              GROUP BY city_name, country
+            )
+          ''');
+
+          // Impede novas duplicações.
+          await db.execute('''
+            CREATE UNIQUE INDEX idx_cities_name_country
+            ON cities (city_name, country)
+          ''');
+        }
       },
     );
   }
 
-  // Salva uma cidade e retorna seu ID.
-
-  // Salva os dados climáticos de uma cidade e retorna seu ID.
+  // Salva os dados climáticos e retorna o ID da cidade.
   Future<int> saveWeather(WeatherForecastModel weather) async {
     final db = await database;
-
-    final existingCity = await db.query(
-      'cities',
-      columns: ['id'],
-      where: 'city_name = ? AND country = ?',
-      whereArgs: [weather.cityName, weather.country],
-      limit: 1,
-    );
 
     final cityData = {
       'city_name': weather.cityName,
@@ -85,18 +133,34 @@ class DatabaseService {
       'condition_slug': weather.conditionSlug,
     };
 
-    if (existingCity.isNotEmpty) {
-      final cityId = existingCity.first['id'] as int;
+    // Tenta inserir. Se a cidade já existir, ignora a duplicação.
+    final insertedId = await db.insert(
+      'cities',
+      cityData,
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
 
-      await db.update('cities', cityData, where: 'id = ?', whereArgs: [cityId]);
-
-      return cityId;
+    if (insertedId > 0) {
+      return insertedId;
     }
 
-    return await db.insert('cities', cityData);
+    // Se já existir, atualiza os dados.
+    final existingCity = await db.query(
+      'cities',
+      columns: ['id'],
+      where: 'city_name = ? AND country = ?',
+      whereArgs: [weather.cityName, weather.country],
+      limit: 1,
+    );
+
+    final cityId = existingCity.first['id'] as int;
+
+    await db.update('cities', cityData, where: 'id = ?', whereArgs: [cityId]);
+
+    return cityId;
   }
 
-  // Recupera as cidades e suas previsões salvas no banco.
+  // Recupera as cidades e suas previsões.
   Future<List<WeatherForecastModel>> getSavedCities() async {
     final db = await database;
 
@@ -149,14 +213,12 @@ class DatabaseService {
     final db = await database;
 
     await db.transaction((transaction) async {
-      // Remove as previsões antigas dessa cidade.
       await transaction.delete(
         'forecast',
         where: 'city_id = ?',
         whereArgs: [cityId],
       );
 
-      // Insere as previsões atualizadas.
       for (final forecast in forecasts) {
         await transaction.insert('forecast', {
           'city_id': cityId,
