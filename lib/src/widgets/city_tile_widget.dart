@@ -1,3 +1,4 @@
+import 'package:climapp_cc20262/src/services/image_cache_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -5,7 +6,7 @@ class CityTileWidget extends StatelessWidget {
   final String cityName;
   final String icon;
   final int temperature;
-  final String countryCode; // Adicionado para receber o país
+  final String countryCode;
   final VoidCallback onTap;
 
   const CityTileWidget({
@@ -19,6 +20,9 @@ class CityTileWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final imageUrl =
+        'https://assets.hgbrasil.com/weather/icons/conditions/$icon.svg';
+
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       color: Colors.white.withOpacity(0.15),
@@ -26,20 +30,30 @@ class CityTileWidget extends StatelessWidget {
       child: ListTile(
         onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: SvgPicture.network(
-          'https://assets.hgbrasil.com/weather/icons/conditions/$icon.svg',
-          width: 42,
-          height: 42,
-          placeholderBuilder: (context) => const SizedBox(
-            width: 42,
-            height: 42,
-            child: Center(
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white,
+        leading: FutureBuilder(
+          future: ImageCacheService.getSvgImage(imageUrl),
+          builder: (context, snapshot) {
+            if (snapshot.hasData) {
+              return SvgPicture.file(snapshot.data!, width: 42, height: 42);
+            }
+
+            if (snapshot.hasError) {
+              debugPrint('Erro ao carregar SVG: ${snapshot.error}');
+
+              return const Icon(Icons.cloud_off, color: Colors.white, size: 42);
+            }
+
+            return const SizedBox(
+              width: 42,
+              height: 42,
+              child: Center(
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
         title: Text(
           cityName,

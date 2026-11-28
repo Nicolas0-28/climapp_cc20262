@@ -1,5 +1,8 @@
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:climapp_cc20262/src/enums/enviroments_enum.dart';
 import 'package:climapp_cc20262/src/models/weather_forecast_model.dart';
+import 'package:climapp_cc20262/src/services/image_cache_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -18,6 +21,9 @@ class _WeatherCityScreenState extends State<WeatherCityScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final imageUrl =
+        '${envEnum.IMAGE_URL}${widget.weatherForecastModel.conditionSlug}.svg';
+
     return Scaffold(
       extendBody: true,
       backgroundColor: const Color(0xFF05051F),
@@ -54,8 +60,35 @@ class _WeatherCityScreenState extends State<WeatherCityScreen> {
                       'Hoje: ${widget.weatherForecastModel.date}',
                       style: TextStyle(fontSize: 20, fontWeight: .w600),
                     ),
-                    SvgPicture.network(
-                      '${envEnum.IMAGE_URL}${widget.weatherForecastModel.conditionSlug}.svg',
+                    FutureBuilder(
+                      future: ImageCacheService.getSvgImage(imageUrl),
+                      builder: (context, snapshot) {
+                        if (snapshot.hasData) {
+                          return SvgPicture.file(
+                            snapshot.data!,
+                            width: 100,
+                            height: 100,
+                          );
+                        }
+
+                        if (snapshot.hasError) {
+                          return const Icon(
+                            Icons.cloud_off,
+                            size: 100,
+                            color: Colors.white,
+                          );
+                        }
+
+                        return const SizedBox(
+                          width: 100,
+                          height: 100,
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     Text(
                       '${widget.weatherForecastModel.temp}°',
@@ -101,7 +134,7 @@ class _WeatherCityScreenState extends State<WeatherCityScreen> {
                   shrinkExtent: 200,
                   children: List<Widget>.generate(
                     widget.weatherForecastModel.forecast.length,
-                    (int index) => Container(
+                        (int index) => Container(
                       padding: EdgeInsets.all(16.0),
                       decoration: BoxDecoration(
                         color: Color(0xFF05051F).withValues(alpha: 0.85),
@@ -121,8 +154,25 @@ class _WeatherCityScreenState extends State<WeatherCityScreen> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Image.network(
+                            child: CachedNetworkImage(
+                              imageUrl:
                               "${envEnum.MOON_PHASE_URL}${widget.weatherForecastModel.forecast[index].moonPhase}.png",
+                              placeholder: (context, url) => const SizedBox(
+                                width: 40,
+                                height: 40,
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              errorWidget: (context, url, error) =>
+                              const Icon(
+                                Icons.nightlight_round,
+                                color: Colors.white,
+                              ),
+                              fit: BoxFit.contain,
                             ),
                           ),
                           Text(
